@@ -6,11 +6,13 @@ use Test::More;
 use Text::MultiMarkdown6::XS qw(multimarkdown6);
 
 subtest 'basic HTML' => sub {
-	my $html = multimarkdown6( qq{# Title\n\nSome *emph* and "quotes".\n} );
+	my $text = qq{# Title\n\nSome *emph* and "quotes".\n};
+	my $html = multimarkdown6( $text );
 	like( $html, qr{<h1 id="title">Title</h1>}, 'heading with an id' );
 	like( $html, qr{<em>emph</em>}, 'emphasis' );
 	like( $html, qr{&#8220;quotes&#8221;}, 'English smart quotes by default' );
 	unlike( $html, qr{<html}, 'a snippet without metadata' );
+	is( multimarkdown6( $text, { format => 'html' } ), $html, 'html is the default format' );
 	};
 
 subtest 'Unicode' => sub {
@@ -42,32 +44,43 @@ subtest 'document' => sub {
 		'auto makes a full document when there is metadata' );
 	unlike( multimarkdown6( $metadata, { document => 'snippet' } ), qr/<html/,
 		'snippet forces a fragment even with metadata' );
+	is( multimarkdown6( $metadata, { document => 'auto' } ), multimarkdown6( $metadata ),
+		'auto is the default' );
 	};
 
 subtest 'quotes' => sub {
-	my %expected = (
-		english           => '&#8220;hi&#8221;',
-		dutch             => '&#8222;hi&#8221;',
-		french            => '&#171;hi&#187;',
-		german            => '&#8222;hi&#8220;',
-		german_guillemets => '&#187;hi&#171;',
-		spanish           => '&#171;hi&#187;',
-		swedish           => '&#8221;hi&#8221;',
+	# double open, double close, single open, single close
+	my %styles = (
+		english           => [ '&#8220;', '&#8221;', '&#8216;', '&#8217;' ],
+		dutch             => [ '&#8222;', '&#8221;', '&#8216;', '&#8217;' ],
+		french            => [ '&#171;',  '&#187;',  '&#39;',   '&#8217;' ],
+		german            => [ '&#8222;', '&#8220;', '&#8218;', '&#8216;' ],
+		german_guillemets => [ '&#187;',  '&#171;',  '&#8250;', '&#8249;' ],
+		spanish           => [ '&#171;',  '&#187;',  '&#8216;', '&#8217;' ],
+		swedish           => [ '&#8221;', '&#8221;', '&#8217;', '&#8217;' ],
 		);
-	foreach my $style ( sort keys %expected ) {
-		like( multimarkdown6( q{"hi"}, { quotes => $style } ), qr/\Q$expected{$style}/,
-			"$style quotes" );
+	foreach my $style ( sort keys %styles ) {
+		my( $d_open, $d_close, $s_open, $s_close ) = @{ $styles{$style} };
+		like( multimarkdown6( q{"double" and 'single'}, { quotes => $style } ),
+			qr/\Q${d_open}double${d_close} and ${s_open}single${s_close}\E/, $style );
 		}
 	};
 
 subtest 'critic' => sub {
-	my $text = 'a {++b++} c';
-	like( multimarkdown6( $text ), qr{<ins>b</ins>},
-		'CriticMarkup is marked up by default' );
-	like( multimarkdown6( $text, { critic => 'accept' } ), qr{<p>a b c</p>},
+	my $insert = 'a {++b++} c';
+	my $delete = 'a {--b--} c';
+	like( multimarkdown6( $insert ), qr{<p>a <ins>b</ins> c</p>},
+		'an insertion is marked up by default' );
+	like( multimarkdown6( $delete ), qr{<p>a <del>b</del> c</p>},
+		'a deletion is marked up by default' );
+	like( multimarkdown6( $insert, { critic => 'accept' } ), qr{<p>a b c</p>},
 		'accept takes the insertion' );
-	is( multimarkdown6( $text, { format => 'mmd', critic => 'reject' } ), 'a  c',
+	is( multimarkdown6( $insert, { format => 'mmd', critic => 'reject' } ), 'a  c',
 		'reject drops the insertion' );
+	is( multimarkdown6( $delete, { format => 'mmd', critic => 'accept' } ), 'a  c',
+		'accept takes the deletion' );
+	is( multimarkdown6( $delete, { format => 'mmd', critic => 'reject' } ), 'a b c',
+		'reject keeps the deleted text' );
 	};
 
 subtest 'mmd format' => sub {
@@ -78,13 +91,25 @@ subtest 'mmd format' => sub {
 
 subtest 'random ids' => sub {
 	my $text = "# Title\n\nText.[^1]\n\n[^1]: A note.\n";
+
+	my $plain = multimarkdown6( $text );
+	like( $plain, qr{<h1 id="title">Title</h1>}, 'the header id comes from its text by default' );
+	like( $plain, qr/href="#fn:1" id="fnref:1"/, 'numbered footnote links by default' );
+
+	like( multimarkdown6( $text, { random_header_ids => 1 } ), qr{<h1 id="\d+">Title</h1>},
+		'random_header_ids makes a numeric header id' );
+
 	# MultiMarkdown 6 randomizes the footnote links, but not the id of
-	# the footnote's own list item.
-	like( multimarkdown6( $text ), qr/href="#fn:1"/, 'numbered footnote links by default' );
-	unlike( multimarkdown6( $text, { random_note_ids => 1 } ), qr/href="#fn:1"/,
-		'random footnote links' );
-	unlike( multimarkdown6( $text, { random_header_ids => 1 } ), qr/id="title"/,
-		'random header ids' );
+	# the footnote's own list item. A random id could be 1, so look at
+	# several conversions.
+	my @html = map { multimarkdown6( $text, { random_note_ids => 1 } ) } 1 .. 5;
+	my @ids  = map { /id="fnref:(\d+)"/ ? $1 : () } @html;
+	is( scalar @ids, 5, 'every conversion has a footnote reference id' );
+	ok( ( grep { $_ != 1 } @ids ), 'random_note_ids changes the footnote reference id' );
+	like( $html[0], qr/href="#fn:$ids[0]" id="fnref:$ids[0]"/,
+		'the footnote link uses the same id' );
+	like( $html[0], qr/href="#fnref:$ids[0]"/, 'the return link uses the same id' );
+	like( $html[0], qr/<li id="fn:1">/, 'the footnote itself keeps its number' );
 	};
 
 subtest 'empty input' => sub {
