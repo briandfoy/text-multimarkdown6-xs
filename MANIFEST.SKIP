@@ -93,3 +93,5 @@ Text-MultiMarkdown6-XS-.*
 \.obj$
 \.bs$
 ^\.claude
+
+^tools/
