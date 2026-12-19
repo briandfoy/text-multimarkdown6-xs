@@ -1,5 +1,11 @@
 Revision history for Perl module Text::MultiMarkdown6::XS
 
+6.003 2026-12-19T12:35:07Z
+	* No code changes
+	* Test on FreeBSD with GitHub Actions
+	* Fix the attestation example in the README, and merge the two 6.001
+	entries in this file
+
 6.002 2026-12-19T12:05:54Z
 	* Fix crashes and bad memory access in the bundled MultiMarkdown-6
 	library. Short, ordinary text could trigger these with the default
