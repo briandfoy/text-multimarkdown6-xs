@@ -1,0 +1,139 @@
+Fix crashes and bad memory access in libMultiMarkdown
+
+tools/vendor-mmd6 replaces everything in mmd6/, then applies this.
+Build and run t/40-crash.t afterward. If the patch doesn't apply,
+upstream changed the same code and may have fixed some of these
+problems.
+
+This was made against MultiMarkdown 6.8.0, upstream commit
+f71254b27645f178176c1a64d5e2782b81a50852. It is the mmd6/ part of
+commit afbff4b in this repository, and that commit's message explains
+each fix.
+
+diff --git a/mmd6/html.c b/mmd6/html.c
+index 719ae02..ec0594d 100644
+--- a/mmd6/html.c
++++ b/mmd6/html.c
+@@ -1029,14 +1029,23 @@ void mmd_export_token_html(DString * out, const char * source, token * t, scratc
+ 			print_const("<div class=\"TOC\">\n");
+ 
+ 			// Define range
+-			if (t->child->child->type == TOC) {
++			// In a list item, the list marker comes before the TOC line
++			temp_token = t->child;
++
++			while (temp_token && temp_token->type != LINE_TOC) {
++				temp_token = temp_token->next;
++			}
++
++			temp_token = temp_token ? temp_token->child : NULL;
++
++			if (!temp_token || temp_token->type == TOC) {
+ 				temp_short = 1;
+ 				temp_short2 = 6;
+ 			} else {
+-				temp_short = source[t->start + 6] - '0';
++				temp_short = source[temp_token->start + 6] - '0';
+ 
+-				if (t->child->child->type == TOC_RANGE) {
+-					temp_short2 = source[t->start + 8] - '0';
++				if (temp_token->type == TOC_RANGE) {
++					temp_short2 = source[temp_token->start + 8] - '0';
+ 				} else {
+ 					temp_short2 = temp_short;
+ 				}
+@@ -2083,7 +2092,6 @@ parse_citation:
+ 		default:
+ 			fprintf(stderr, "Unknown token type: %d (%lu:%lu)\n", t->type, t->start, t->len);
+ 			token_describe(t, source);
+-			exit(0);
+ 			break;
+ 	}
+ 
+diff --git a/mmd6/mmd.c b/mmd6/mmd.c
+index 2d28b47..47181ea 100644
+--- a/mmd6/mmd.c
++++ b/mmd6/mmd.c
+@@ -2115,6 +2115,20 @@ void parse_table_row_into_cells(token * row) {
+ }
+ 
+ 
++/// Forget a header that is about to be freed
++static void header_stack_remove(mmd_engine * e, token * header) {
++	stack * s = e->header_stack;
++
++	for (size_t i = s->size; i > 0; --i) {
++		if (s->element[i - 1] == header) {
++			memmove(&s->element[i - 1], &s->element[i], (s->size - i) * sizeof(void *));
++			s->size--;
++			return;
++		}
++	}
++}
++
++
+ void strip_line_tokens_from_block(mmd_engine * e, token * block) {
+ 	if ((block == NULL) || (block->child == NULL)) {
+ 		return;
+@@ -2257,6 +2271,10 @@ handle_line:
+ 
+ 				// Change to plain line
+ 				if (l->child) {
++					if (l->child->type == BLOCK_SETEXT_1 || l->child->type == BLOCK_SETEXT_2) {
++						header_stack_remove(e, l->child);
++					}
++
+ 					l->child->type = LINE_PLAIN;
+ 				}
+ 
+diff --git a/mmd6/writer.c b/mmd6/writer.c
+index b8b7db0..2bc0c6d 100644
+--- a/mmd6/writer.c
++++ b/mmd6/writer.c
+@@ -630,7 +630,7 @@ attr * attr_new(char * key, char * value) {
+ 		len--;
+ 	}
+ 
+-	if (value[len - 1] == '"') {
++	if (len && value[len - 1] == '"') {
+ 		value[len - 1] = '\0';
+ 	}
+ 
+@@ -1174,7 +1174,7 @@ footnote * footnote_new(const char * source, token * label, token * content, boo
+ 					// Trim trailing newlines
+ 					walker = content->tail;
+ 
+-					while (walker) {
++					while (walker && walker != content) {
+ 						switch (walker->type) {
+ 							case TEXT_NL:
+ 							case TEXT_NL_SP:
+@@ -2528,11 +2528,18 @@ void abbreviation_from_bracket(const char * source, scratch_pad * scratch, token
+ 
+ 
+ void read_table_column_alignments(const char * source, token * table, scratch_pad * scratch) {
+-	token * walker = table->child->child;
++	token * walker = table->child;
+ 
+ 	scratch->table_alignment[0] = '\0';
+ 	scratch->table_column_count = 0;
+ 
++	// In a list item, the list marker comes before the header
++	while (walker && walker->type != BLOCK_TABLE_HEADER) {
++		walker = walker->next;
++	}
++
++	walker = walker ? walker->child : NULL;
++
+ 	if (walker == NULL) {
+ 		return;
+ 	}
+@@ -2550,7 +2557,7 @@ void read_table_column_alignments(const char * source, token * table, scratch_pa
+ 
+ 	walker = walker->child;
+ 
+-	while (walker) {
++	while (walker && counter < kMaxTableColumns - 1) {
+ 		switch (walker->type) {
+ 			case TABLE_CELL:
+ 				align = scan_alignment_string(&source[walker->start]);

@@ -30,6 +30,11 @@ It also copies upstream's F<LICENSE>, writes the F<version.h> that
 CMake would generate, and records the upstream commit in
 F<mmd6/UPSTREAM>.
 
+Last, it applies the local fixes in F<tools/patches/>, in name order,
+and stops if one doesn't apply. That probably means upstream changed
+the same code, so update the patch, or delete it if upstream has fixed
+the problem.
+
 =cut
 
 my @c_files = qw(
@@ -79,6 +84,11 @@ opendir my $dh, $src or die "Could not open $src: $!\n";
 my @headers = grep { /\.h\z/ and $_ ne 'argtable3.h' } readdir $dh;
 closedir $dh;
 
+my $patch_dir = catfile( $Bin, 'patches' );
+opendir my $pdh, $patch_dir or die "Could not open $patch_dir: $!\n";
+my @patches = sort grep { /\.patch\z/ } readdir $pdh;
+closedir $pdh;
+
 my $dest = catfile( $Bin, '..', 'mmd6' );
 rmtree( $dest );
 mkpath( $dest );
@@ -101,6 +111,12 @@ write_file( 'UPSTREAM',
 write_file( 'version.h', version_h( catfile( $upstream, 'CMakeLists.txt' ) ) );
 
 printf "Copied %d files from commit %s\n", @c_files + @headers, $commit;
+
+foreach my $patch ( @patches ) {
+	system( 'git', '-C', catfile( $Bin, '..' ), 'apply', catfile( $patch_dir, $patch ) ) == 0
+		or die "Could not apply tools/patches/$patch, so mmd6/ is missing its fixes\n";
+	print "Applied $patch\n";
+	}
 
 sub write_file {
 	my( $name, $content ) = @_;
