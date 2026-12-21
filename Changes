@@ -1,7 +1,10 @@
 Revision history for Perl module Text::MultiMarkdown6::XS
 
 6.003 2026-12-19T12:35:07Z
-	* No code changes
+	* The language option now works. It sets the language of the text
+	the library adds, such as the titles of footnote links, and the
+	lang attribute of a complete document. It used to warn and use
+	English. An unknown language now dies.
 	* Test on FreeBSD with GitHub Actions
 	* Fix the attestation example in the README, and merge the two 6.001
 	entries in this file

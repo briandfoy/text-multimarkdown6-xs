@@ -1,5 +1,6 @@
 use strict;
 use warnings;
+use utf8;
 
 use Test::More;
 
@@ -64,6 +65,35 @@ subtest 'quotes' => sub {
 		like( multimarkdown6( q{"double" and 'single'}, { quotes => $style } ),
 			qr/\Q${d_open}double${d_close} and ${s_open}single${s_close}\E/, $style );
 		}
+	};
+
+subtest 'language' => sub {
+	my @warnings;
+	local $SIG{__WARN__} = sub { push @warnings, @_ };
+
+	# the footnote link title, the return link title
+	my %titles = (
+		en => [ 'see footnote',             'return to body' ],
+		es => [ 'Ver nota a pie de página', 'Regresar al texto' ],
+		de => [ 'Siehe Fußnote',            'Zum Haupttext' ],
+		fr => [ 'Voir note de bas de page', 'Retour au texte principal' ],
+		nl => [ 'Zie vootnot',              'Ga terug naar tekstlichaam' ],
+		sv => [ 'Se fotnot',                'Återgå till textkroppen' ],
+		he => [ 'ראה/י הערה',               'חזור/י לגוף הטקסט' ],
+		);
+	my $text = "Text.[^1]\n\n[^1]: A note.\n";
+	foreach my $language ( sort keys %titles ) {
+		my( $see, $return ) = @{ $titles{$language} };
+		my $html = multimarkdown6( $text, { language => $language } );
+		like( $html, qr/title="\Q$see\E"/,    "$language footnote link" );
+		like( $html, qr/title="\Q$return\E"/, "$language return link" );
+		}
+
+	like( multimarkdown6( "Hello\n", { language => 'fr', document => 'complete' } ),
+		qr/<html[^>]* lang="fr"/, 'a complete document has the lang attribute' );
+	is( multimarkdown6( q{"hi"}, { language => 'fr' } ), multimarkdown6( q{"hi"} ),
+		'language does not change the quote style' );
+	is( scalar @warnings, 0, 'no warnings' );
 	};
 
 subtest 'critic' => sub {

@@ -37,14 +37,7 @@ dies_like( sub { multimarkdown6( undef ) },
 dies_like( sub { multimarkdown6( 'x', [ quotes => 'french' ] ) },
 	qr/Options must be a hash reference/, 'options that are not a hash reference' );
 
-subtest 'language' => sub {
-	my @warnings;
-	local $SIG{__WARN__} = sub { push @warnings, @_ };
-
-	is( multimarkdown6( q{"hi"}, { language => 'fr' } ), multimarkdown6( q{"hi"} ),
-		'language does not change the result' );
-	is( scalar @warnings, 1, 'one warning' );
-	like( $warnings[0], qr/ignores the language option/, 'the warning says why' );
-	};
+dies_like( sub { multimarkdown6( 'x', { language => 'xx' } ) },
+	qr/Invalid value <xx> for option <language>/, 'an unknown language' );
 
 done_testing();

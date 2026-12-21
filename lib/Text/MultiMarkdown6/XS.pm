@@ -2,7 +2,7 @@ package Text::MultiMarkdown6::XS;
 use strict;
 use warnings;
 
-use Carp qw(carp croak);
+use Carp qw(croak);
 use Exporter qw(import);
 
 our $VERSION   = '6.003';
@@ -86,9 +86,10 @@ C<german>, C<german_guillemets>, C<spanish>, or C<swedish>.
 
 =item language
 
-MultiMarkdown 6 has no such setting, so this module warns that it
-ignores C<language> and converts the text without it. It's accepted
-so that options for L<Text::MultiMarkdown7::XS> work here too.
+The language of the text that the library adds, such as the titles of
+footnote links, and the C<lang> attribute of a complete document:
+C<en> (the default), C<es>, C<de>, C<fr>, C<nl>, C<sv>, or C<he>.
+This does not change the quote style; use C<quotes> for that.
 
 =item critic
 
@@ -140,6 +141,8 @@ my %Quotes = (
 	swedish           => $C->{SWEDISH},
 	);
 
+my %Languages = map {; $_ => $C->{"LC_\U$_"} } qw(en es de fr nl sv he);
+
 my %Documents = (
 	auto     => 0,
 	complete => $C->{EXT_COMPLETE},
@@ -167,6 +170,7 @@ my %Defaults = (
 	format        => 'html',
 	document      => 'auto',
 	quotes        => 'english',
+	language      => 'en',
 	critic        => undef,
 	compatibility => 0,
 	map {; $_ => 0 } keys %Flags,
@@ -204,12 +208,6 @@ sub _choice {
 sub _options {
 	my %given = @_;
 
-	# MultiMarkdown 6 has no setting for the language of the text it
-	# adds, but Text::MultiMarkdown7::XS does, so accept it here too.
-	carp "Text::MultiMarkdown6::XS ignores the language option"
-		if exists $given{language};
-	delete $given{language};
-
 	my %args = ( %Defaults, %given );
 
 	my @unknown = sort grep { ! exists $Defaults{$_} } keys %args;
@@ -234,7 +232,7 @@ sub _options {
 		extensions => $extensions,
 		format     => _choice( 'format', $args{format}, \%Formats ),
 		quotes     => _choice( 'quotes', $args{quotes}, \%Quotes ),
-		language   => $C->{LC_EN},
+		language   => _choice( 'language', $args{language}, \%Languages ),
 		critic     => $critic,
 		);
 	}
