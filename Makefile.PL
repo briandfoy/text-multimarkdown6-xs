@@ -52,10 +52,14 @@ my @mmd_objects = map { ( my $o = $_ ) =~ s/\.c\z/\$(OBJ_EXT)/; $o } @mmd_source
 my $is_windows = $^O eq 'MSWin32';
 my $is_msvc    = $Config{cc} =~ /\bcl(?:\.exe)?\z/i;
 
-# Some upstream files test a bare WIN32, which MSVC does not define.
-# _GNU_SOURCE exposes clock_gettime and the recursive mutex initializers.
 # The library's token pool is global and only its command-line program
 # sets it up, so turn it off.
+#
+# The other two defines came from the MultiMarkdown 7 build. Nothing in
+# mmd6/ tests a bare WIN32, so -DWIN32 does nothing here. Nothing uses
+# clock_gettime or mutexes either, and -std=gnu11 already declares the
+# POSIX calls it does use, but keep _GNU_SOURCE until a Linux build
+# passes without it.
 my @defines = ( '-DDISABLE_OBJECT_POOL',
 	$is_windows ? ( '-DWIN32' ) : ( '-D_GNU_SOURCE' ) );
 
@@ -63,7 +67,8 @@ my @defines = ( '-DDISABLE_OBJECT_POOL',
 # non-ASCII string literals.
 my $ccflags = $Config{ccflags} . ( $is_msvc ? ' /utf-8' : ' -std=gnu11' );
 
-# macOS has pthreads in libSystem, and Windows builds don't use them.
+# Nothing in mmd6/ uses pthreads. -lpthread came from the MultiMarkdown 7
+# build and does no harm.
 my $libs = ( $is_windows or $^O eq 'darwin' ) ? '' : '-lpthread';
 
 my %WriteMakefile = (
