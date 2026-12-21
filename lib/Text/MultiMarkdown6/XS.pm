@@ -105,12 +105,25 @@ addresses are obfuscated.
 
 =item random_note_ids
 
-If true, use random footnote IDs, which avoids collisions when you
-put several converted documents on the same page.
+If true, the library uses random numbers in the IDs of footnote links
+instead of the footnotes' numbers.
+
+The library picks these numbers with C's C<rand>, which nothing seeds,
+so they are the same each time a program runs, and within one program
+they start to repeat after a few hundred documents. They don't keep
+apart the IDs of documents converted separately.
 
 =item random_header_ids
 
-If true, use random IDs for headers, for the same reason.
+If true, the library gives headers random numbers as IDs instead of
+IDs made from their text. A header with a manual label keeps it.
+
+In MultiMarkdown 6.8.0 this doesn't work well. Links to a header by
+its title, such as C<[Title][]>, still use the ID made from the text,
+so they go nowhere. After a header with a manual label, the links in
+C<{{TOC}}> point to the wrong headers. As with C<random_note_ids>, the
+numbers are the same each time a program runs, and they repeat within
+one program.
 
 =back
 
